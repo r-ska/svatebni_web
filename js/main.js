@@ -1,6 +1,8 @@
 // Kam maji chodit odpovedi z formulare.
+// RSVP_FORM je kod z aktivacniho e-mailu FormSubmit, ne e-mailova adresa.
 // Druhou adresu doplnte do RSVP_EMAIL_KOPIE, dostane kopii kazde odpovedi.
 const RSVP_EMAIL = "radka.skacelova.33@gmail.com";
+const RSVP_FORM = "831fa797da80f99e623a2081992b881a";
 const RSVP_EMAIL_KOPIE = "";
 
 const form = document.querySelector("#rsvp");
@@ -101,6 +103,20 @@ function clearStatus() {
   statusBox.replaceChildren();
 }
 
+function wholeNumber(raw) {
+  const text = String(raw).trim().replace(/\s/g, "").replace(",", ".").replace(/\.(?:0+)?$/, "");
+  if (text === "") return null;
+  if (!/^\d+$/.test(text)) return NaN;
+  return Number(text);
+}
+
+function checkCount(raw, emptyMessage, rangeMessage) {
+  const count = wholeNumber(raw);
+  if (count === null) return emptyMessage;
+  if (!Number.isInteger(count) || count < 1 || count > 30) return rangeMessage;
+  return "";
+}
+
 function validate() {
   const errors = [];
   if (form.jmeno.value.trim().length < 2) errors.push("Napište prosím jména.");
@@ -109,19 +125,23 @@ function validate() {
   }
   if (!form.ucast.value) errors.push("Vyberte, jestli přijdete.");
   if (form.ucast.value === "ano") {
-    const count = Number(form.pocet.value);
-    if (!Number.isInteger(count) || count < 1 || count > 12) {
-      errors.push("Doplňte počet osob od 1 do 12.");
-    }
+    const countError = checkCount(
+      form.pocet.value,
+      "Doplňte počet osob.",
+      "Počet osob napište jako celé číslo od 1 do 30."
+    );
+    if (countError) errors.push(countError);
     if (form.omezeni.value.trim().length < 2) {
       errors.push("Napište potravinové intolerance, nebo že žádné nemáte.");
     }
     if (!form.nocleh.value) errors.push("Vyberte, jestli chcete přespat.");
     if (form.nocleh.value === "postel" || form.nocleh.value === "lehatko") {
-      const sleeping = Number(form.nocujicich.value);
-      if (!Number.isInteger(sleeping) || sleeping < 1 || sleeping > 12) {
-        errors.push("Doplňte, kolik vás bude spát.");
-      }
+      const sleepError = checkCount(
+        form.nocujicich.value,
+        "Doplňte, kolik vás bude spát.",
+        "Počet na noc napište jako celé číslo od 1 do 30."
+      );
+      if (sleepError) errors.push(sleepError);
     }
   }
   if (form.zprava.value.trim().length > 2000) errors.push("Zpráva je moc dlouhá.");
@@ -226,17 +246,31 @@ form.addEventListener("submit", async (event) => {
   const timer = setTimeout(() => controller.abort(), 20000);
   try {
     if (RSVP_EMAIL_KOPIE) data._cc = RSVP_EMAIL_KOPIE;
-    const response = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(RSVP_EMAIL)}`, {
+    const response = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(RSVP_FORM)}`, {
       method: "POST",
       headers: { "Content-Type": "application/json", Accept: "application/json" },
       body: JSON.stringify(data),
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error(String(response.status));
+    let body = null;
+    try {
+      body = await response.json();
+    } catch (error) {
+      body = null;
+    }
+    const message = String((body && (body.message || body.error)) || "");
+    const rejected = body && String(body.success).toLowerCase() === "false";
+    if (!response.ok || rejected) throw new Error(message || String(response.status));
     showThanks(coming);
   } catch (error) {
     console.error(error);
-    showErrors(["Odeslání se nepovedlo. Zkuste to prosím znovu, nebo nám napište e-mail."]);
+    const detail = String(error && error.message ? error.message : "");
+    const activation = /activat|confirm your email|check your (inbox|email|spam)/i.test(detail);
+    showErrors([
+      activation
+        ? "Odpověď se odešle až po prvním potvrzení. Otevřete e-mail od FormSubmit na radka.skacelova.33@gmail.com, i ve spamu, a klikněte na odkaz. Pak formulář pošlete znovu."
+        : "Odeslání se nepovedlo. Zkuste to prosím znovu. Když to je poprvé, otevřete e-mail od FormSubmit na radka.skacelova.33@gmail.com a potvrďte odkaz.",
+    ]);
     button.disabled = false;
     button.textContent = "Odeslat potvrzení";
   } finally {
