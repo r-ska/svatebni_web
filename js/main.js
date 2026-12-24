@@ -241,9 +241,9 @@ form.addEventListener("submit", async (event) => {
 
   const button = form.querySelector('button[type="submit"]');
   button.disabled = true;
-  button.textContent = "Odesílám…";
+  button.textContent = "Odesílám, chvíli to trvá…";
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 20000);
+  const timer = setTimeout(() => controller.abort(), 90000);
   try {
     if (RSVP_EMAIL_KOPIE) data._cc = RSVP_EMAIL_KOPIE;
     const response = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(RSVP_FORM)}`, {
@@ -266,10 +266,13 @@ form.addEventListener("submit", async (event) => {
     console.error(error);
     const detail = String(error && error.message ? error.message : "");
     const activation = /activat|confirm your email|check your (inbox|email|spam)/i.test(detail);
+    const timedOut = error && error.name === "AbortError";
     showErrors([
       activation
-        ? "Odpověď se odešle až po prvním potvrzení. Otevřete e-mail od FormSubmit na radka.skacelova.33@gmail.com, i ve spamu, a klikněte na odkaz. Pak formulář pošlete znovu."
-        : "Odeslání se nepovedlo. Zkuste to prosím znovu. Když to je poprvé, otevřete e-mail od FormSubmit na radka.skacelova.33@gmail.com a potvrďte odkaz.",
+        ? "FormSubmit ještě chce potvrzení. Nový odkaz Activate Form nech chvíli načíst. Když stránka spadne na čas, pošli formulář znovu."
+        : timedOut
+          ? "FormSubmit teď odpovídá moc pomalu a odeslání nestihlo dojít. Počkej minutu a zkus to znovu. Na starý odkaz v e-mailu už neklikej."
+          : "Odeslání se nepovedlo. Zkus to prosím za chvíli znovu.",
     ]);
     button.disabled = false;
     button.textContent = "Odeslat potvrzení";
